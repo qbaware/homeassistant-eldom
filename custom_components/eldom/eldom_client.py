@@ -1,5 +1,6 @@
 """A wrapper Eldom client uses whichever of the two clients is authenticaed."""
 
+from http import HTTPStatus
 import logging
 
 import aiohttp
@@ -20,6 +21,18 @@ from .eldom_boiler import FlatEldomBoiler, NaturelaEldomBoiler, SmartEldomBoiler
 from .eldom_convector import EldomConvectorHeater, IoTEldomConvectorHeater
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_device_offline(err: Exception) -> bool:
+    """Return True if a failed status request means that the device is offline.
+
+    The API relays the request to the device and answers with 406 Not Acceptable
+    if the device can't be reached. Other error responses, such as 401 or 403, are
+    not about the device, so they must not be mistaken for an offline one.
+    """
+    if isinstance(err, aiohttp.ClientResponseError):
+        return err.status == HTTPStatus.NOT_ACCEPTABLE
+    return isinstance(err, (aiohttp.ClientConnectionError, TimeoutError))
 
 
 class EldomClientWrapper:
@@ -171,6 +184,8 @@ class EldomClientWrapper:
                 device
             )
         except (aiohttp.ClientError, TimeoutError) as err:
+            if not _is_device_offline(err):
+                raise
             _LOGGER.warning(
                 "Convector heater %s is not responding, marking it unavailable: %s",
                 device.uuid,
