@@ -153,7 +153,10 @@ class EldomClientWrapper:
         convector_heaters: dict[str, IoTEldomConvectorHeater] = {
             device.uuid: IoTEldomConvectorHeater(
                 device,
-                await self._get_iot_convector_heater_status(device),
+                await self._get_iot_device_status(
+                    self.iot_eldom_client.convector_heater.get_convector_heater_status,
+                    device,
+                ),
                 self.iot_eldom_client,
             )
             for device in devices
@@ -163,7 +166,10 @@ class EldomClientWrapper:
         flat_boilers: dict[str, FlatIoTEldomBoiler] = {
             device.uuid: FlatIoTEldomBoiler(
                 device,
-                await self.iot_eldom_client.flat_boiler.get_flat_boiler_status(device),
+                await self._get_iot_device_status(
+                    self.iot_eldom_client.flat_boiler.get_flat_boiler_status,
+                    device,
+                ),
                 self.iot_eldom_client,
             )
             for device in devices
@@ -172,23 +178,22 @@ class EldomClientWrapper:
 
         return convector_heaters, flat_boilers
 
-    async def _get_iot_convector_heater_status(self, device):
-        """Fetch a convector heater's status, or None if the heater is offline.
+    async def _get_iot_device_status(self, get_status, device):
+        """Fetch a device's status with `get_status`, or None if it is offline.
 
-        The status request is relayed to the heater itself, so a heater that has
+        The status request is relayed to the device itself, so a device that has
         dropped off its WiFi makes it fail (e.g. with 406 Not Acceptable). That
-        should only make this heater unavailable, not fail the whole entry.
+        should only make this device unavailable, not fail the whole entry.
         """
         try:
-            return await self.iot_eldom_client.convector_heater.get_convector_heater_status(
-                device
-            )
+            return await get_status(device)
         except (aiohttp.ClientError, TimeoutError) as err:
             if not _is_device_offline(err):
                 raise
             _LOGGER.warning(
-                "Convector heater %s is not responding, marking it unavailable: %s",
+                "Device %s (%s) is not responding, marking it unavailable: %s",
                 device.uuid,
+                device.model,
                 err,
             )
             return None

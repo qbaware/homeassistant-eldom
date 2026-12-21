@@ -768,6 +768,11 @@ class IoTFlatBoilerHeaterSensor(SensorEntity, CoordinatorEntity):
         self._boiler = boiler
 
     @property
+    def available(self) -> bool:
+        """Return False if the boiler is offline."""
+        return super().available and self._boiler.available
+
+    @property
     def device_info(self) -> DeviceInfo:
         """Return device information about this water heater."""
         return DeviceInfo(
@@ -824,6 +829,11 @@ class IoTFlatBoilerChamber1TempSensor(SensorEntity, CoordinatorEntity):
         super().__init__(coordinator)
 
         self._boiler = boiler
+
+    @property
+    def available(self) -> bool:
+        """Return False if the boiler is offline."""
+        return super().available and self._boiler.available
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -887,6 +897,11 @@ class IoTFlatBoilerChamber2TempSensor(SensorEntity, CoordinatorEntity):
         super().__init__(coordinator)
 
         self._boiler = boiler
+
+    @property
+    def available(self) -> bool:
+        """Return False if the boiler is offline."""
+        return super().available and self._boiler.available
 
     @property
     def device_info(self) -> DeviceInfo:

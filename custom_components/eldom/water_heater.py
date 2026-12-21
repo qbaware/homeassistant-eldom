@@ -223,6 +223,11 @@ class IoTEldomWaterHeaterEntity(WaterHeaterEntity, CoordinatorEntity):
         self._iot_eldom_boiler = iot_eldom_boiler
 
     @property
+    def available(self) -> bool:
+        """Return False if the boiler is offline."""
+        return super().available and self._iot_eldom_boiler.available
+
+    @property
     def device_info(self) -> DeviceInfo:
         """Return device information about this water heater."""
         return DeviceInfo(
