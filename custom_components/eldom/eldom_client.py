@@ -1,5 +1,8 @@
 """A wrapper Eldom client uses whichever of the two clients is authenticaed."""
 
+from http import HTTPStatus
+import logging
+
 import aiohttp
 from eldom.client import Client as EldomClient
 from ioteldom.client import Client as IoTEldomClient
@@ -16,6 +19,20 @@ from .const import (
 )
 from .eldom_boiler import FlatEldomBoiler, NaturelaEldomBoiler, SmartEldomBoiler, FlatIoTEldomBoiler
 from .eldom_convector import EldomConvectorHeater, IoTEldomConvectorHeater
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _is_device_offline(err: Exception) -> bool:
+    """Return True if a failed status request means that the device is offline.
+
+    The API relays the request to the device and answers with 406 Not Acceptable
+    if the device can't be reached. Other error responses, such as 401 or 403, are
+    not about the device, so they must not be mistaken for an offline one.
+    """
+    if isinstance(err, aiohttp.ClientResponseError):
+        return err.status == HTTPStatus.NOT_ACCEPTABLE
+    return isinstance(err, (aiohttp.ClientConnectionError, TimeoutError))
 
 
 class EldomClientWrapper:
@@ -136,9 +153,7 @@ class EldomClientWrapper:
         convector_heaters: dict[str, IoTEldomConvectorHeater] = {
             device.uuid: IoTEldomConvectorHeater(
                 device,
-                await self.iot_eldom_client.convector_heater.get_convector_heater_status(
-                    device
-                ),
+                await self._get_iot_convector_heater_status(device),
                 self.iot_eldom_client,
             )
             for device in devices
@@ -156,3 +171,24 @@ class EldomClientWrapper:
         }
 
         return convector_heaters, flat_boilers
+
+    async def _get_iot_convector_heater_status(self, device):
+        """Fetch a convector heater's status, or None if the heater is offline.
+
+        The status request is relayed to the heater itself, so a heater that has
+        dropped off its WiFi makes it fail (e.g. with 406 Not Acceptable). That
+        should only make this heater unavailable, not fail the whole entry.
+        """
+        try:
+            return await self.iot_eldom_client.convector_heater.get_convector_heater_status(
+                device
+            )
+        except (aiohttp.ClientError, TimeoutError) as err:
+            if not _is_device_offline(err):
+                raise
+            _LOGGER.warning(
+                "Convector heater %s is not responding, marking it unavailable: %s",
+                device.uuid,
+                err,
+            )
+            return None
