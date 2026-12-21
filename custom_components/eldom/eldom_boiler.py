@@ -750,13 +750,18 @@ class FlatIoTEldomBoiler(IoTEldomBoiler):
     def __init__(
         self,
         device: IoTEldomDevice,
-        flat_boiler_details: IoTFlatBoilerDetails,
+        flat_boiler_details: IoTFlatBoilerDetails | None,
         eldom_client: IoTEldomClient,
     ) -> None:
         """Initialize the flat boiler."""
         self._device = device
         self._flat_boiler_details = flat_boiler_details
         self._eldom_client = eldom_client
+
+    @property
+    def available(self) -> bool:
+        """Return False if the boiler did not respond to the last status request."""
+        return self._flat_boiler_details is not None
 
     @property
     def id(self) -> int:
@@ -784,31 +789,41 @@ class FlatIoTEldomBoiler(IoTEldomBoiler):
         return list(IOT_ELDOM_OPERATION_MODES.values())
 
     @property
-    def current_operation(self) -> str:
+    def current_operation(self) -> str | None:
         """Return current operation ie. Off, Heating, Smart, or Study."""
+        if not self.available:
+            return None
         return IOT_ELDOM_OPERATION_MODES.get(
             int(self._flat_boiler_details.BoilerMode), "Unknown"
         )
 
     @property
-    def current_temperature(self) -> float:
+    def current_temperature(self) -> float | None:
         """Retrieve the boiler's current temperature."""
+        if not self.available:
+            return None
         # This calculates the average between the two chambers' temperatures
         return (float(self._flat_boiler_details.Tin) + float(self._flat_boiler_details.Tout)) / 2
 
     @property
-    def chamber1_temperature(self) -> float:
+    def chamber1_temperature(self) -> float | None:
         """Retrieve the first chamber temperature (Tout)."""
+        if not self.available:
+            return None
         return float(self._flat_boiler_details.Tout)
 
     @property
-    def chamber2_temperature(self) -> float:
+    def chamber2_temperature(self) -> float | None:
         """Retrieve the second chamber temperature (Tin)."""
+        if not self.available:
+            return None
         return float(self._flat_boiler_details.Tin)
 
     @property
-    def heater_enabled(self) -> bool:
+    def heater_enabled(self) -> bool | None:
         """Retrieve whether the boiler's heater is currently active."""
+        if not self.available:
+            return None
         return str(self._flat_boiler_details.Heater) != "0"
 
     async def turn_on(self) -> None:
@@ -828,7 +843,8 @@ class FlatIoTEldomBoiler(IoTEldomBoiler):
             operation_mode
         ]
 
-        self._flat_boiler_details.BoilerMode = str(operation_mode_id)
+        if self.available:
+            self._flat_boiler_details.BoilerMode = str(operation_mode_id)
 
         await self._eldom_client.flat_boiler.set_flat_boiler_state(
             self._device, operation_mode_id
