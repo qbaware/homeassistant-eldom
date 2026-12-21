@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    DEVICE_TYPE_CONVECTOR_HEATER_IOT_ELDOM,
     DEVICE_TYPE_FLAT_BOILER_ELDOM,
     DEVICE_TYPE_FLAT_BOILER_IOT_ELDOM,
     DEVICE_TYPE_NATURELA_BOILER_ELDOM,
@@ -21,6 +22,7 @@ from .const import (
 )
 from .coordinator import EldomCoordinator
 from .eldom_boiler import EldomBoiler, FlatEldomBoiler, FlatIoTEldomBoiler
+from .eldom_convector import IoTEldomConvectorHeater
 from .models import EldomData
 
 HEATER_STATE_ON = "On"
@@ -145,6 +147,20 @@ async def async_setup_entry(
         )
         entities_to_add.append(
             IoTFlatBoilerChamber2TempSensor(iot_flat_boiler, eldom_data.coordinator)
+        )
+
+    for iot_convector_heater in eldom_data.coordinator.data.get(
+        DEVICE_TYPE_CONVECTOR_HEATER_IOT_ELDOM
+    ).values():
+        entities_to_add.append(
+            IoTConvectorHeaterDayEnergyConsumptionSensor(
+                iot_convector_heater, eldom_data.coordinator
+            )
+        )
+        entities_to_add.append(
+            IoTConvectorHeaterNightEnergyConsumptionSensor(
+                iot_convector_heater, eldom_data.coordinator
+            )
         )
 
     async_add_entities(entities_to_add)
@@ -953,3 +969,99 @@ class IoTFlatBoilerChamber2TempSensor(SensorEntity, CoordinatorEntity):
         )
 
         self.async_write_ha_state()
+
+
+class IoTConvectorHeaterEnergySensor(SensorEntity, CoordinatorEntity):
+    """Base class for IoT convector heater energy consumption sensors."""
+
+    def __init__(
+        self, convector_heater: IoTEldomConvectorHeater, coordinator: EldomCoordinator
+    ) -> None:
+        """Initialize an IoT convector heater energy consumption sensor."""
+        super().__init__(coordinator)
+
+        self._convector_heater = convector_heater
+
+    @property
+    def available(self) -> bool:
+        """Return False if the heater is offline."""
+        return super().available and self._convector_heater.available
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device information about this convector heater."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._convector_heater.device_id)},
+        )
+
+    @property
+    def icon(self) -> str:
+        """Return the icon of the sensor."""
+        return "mdi:lightning-bolt"
+
+    @property
+    def device_class(self) -> SensorDeviceClass:
+        """Return the device class of the sensor."""
+        return SensorDeviceClass.ENERGY
+
+    @property
+    def state_class(self) -> SensorStateClass:
+        """Return the state class of the sensor."""
+        return SensorStateClass.TOTAL_INCREASING
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """Return the unit of measurement."""
+        return UnitOfEnergy.WATT_HOUR
+
+    @property
+    def suggested_unit_of_measurement(self) -> str:
+        """Return the unit to display by default, same as for the boilers."""
+        return UnitOfEnergy.KILO_WATT_HOUR
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Handle updated data from the coordinator."""
+        self._convector_heater = self.coordinator.data.get(
+            self._convector_heater.type
+        ).get(self._convector_heater.id)
+
+        self.async_write_ha_state()
+
+
+class IoTConvectorHeaterDayEnergyConsumptionSensor(IoTConvectorHeaterEnergySensor):
+    """Representation of an IoT convector heater's day energy consumption."""
+
+    @property
+    def unique_id(self) -> str:
+        """Return a unique ID."""
+        return f"{self._convector_heater.device_id}-day-energy-consumption-sensor"
+
+    @property
+    def name(self) -> str:
+        """Return the name of the sensor."""
+        return f"{self._convector_heater.name}'s Day Energy Consumption"
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the state of the sensor."""
+        return self._convector_heater.day_energy_consumption
+
+
+class IoTConvectorHeaterNightEnergyConsumptionSensor(IoTConvectorHeaterEnergySensor):
+    """Representation of an IoT convector heater's night energy consumption."""
+
+    @property
+    def unique_id(self) -> str:
+        """Return a unique ID."""
+        return f"{self._convector_heater.device_id}-night-energy-consumption-sensor"
+
+    @property
+    def name(self) -> str:
+        """Return the name of the sensor."""
+        return f"{self._convector_heater.name}'s Night Energy Consumption"
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the state of the sensor."""
+        return self._convector_heater.night_energy_consumption

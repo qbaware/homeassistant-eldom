@@ -218,6 +218,20 @@ class IoTEldomConvectorHeater:
         return float(self._convector_heater_details.TSet) / 10
 
     @property
+    def day_energy_consumption(self) -> int | None:
+        """Retrieve the heater's total day tariff energy consumption in Wh."""
+        if not self.available:
+            return None
+        return int(self._convector_heater_details.TotPower1)
+
+    @property
+    def night_energy_consumption(self) -> int | None:
+        """Retrieve the heater's total night tariff energy consumption in Wh."""
+        if not self.available:
+            return None
+        return int(self._convector_heater_details.TotPower2)
+
+    @property
     def current_operation(self) -> HVACMode | None:
         """Return current operation, i.e., Off or On."""
         if not self.available:

@@ -117,6 +117,9 @@ Devices managed via the `Eldom` app (or the `iot.myeldom.com` website) — see t
   - `Off`
 - Set target temperature
 - Display current temperature
+- Display sensors
+  - Day energy consumption
+  - Night energy consumption
 
 ### Showcase
 
