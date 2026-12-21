@@ -164,13 +164,18 @@ class IoTEldomConvectorHeater:
     def __init__(
         self,
         device: IoTEldomConvectorHeaterDevice,
-        convector_heater_details: IoTEldomConvectorHeaterDetails,
+        convector_heater_details: IoTEldomConvectorHeaterDetails | None,
         iot_eldom_client: IoTEldomClient,
     ) -> None:
         """Initialize the heater."""
         self._convector_heater_device = device
         self._convector_heater_details = convector_heater_details
         self._iot_eldom_client = iot_eldom_client
+
+    @property
+    def available(self) -> bool:
+        """Return False if the heater did not respond to the last status request."""
+        return self._convector_heater_details is not None
 
     @property
     def id(self) -> int:
@@ -215,13 +220,17 @@ class IoTEldomConvectorHeater:
         return MIN_TEMP
 
     @property
-    def current_temperature(self) -> float:
+    def current_temperature(self) -> float | None:
         """Retrieve the heater's current temperature."""
+        if not self.available:
+            return None
         return float(self._convector_heater_details.T) / 10
 
     @property
-    def target_temperature(self) -> float:
+    def target_temperature(self) -> float | None:
         """Retrieve the heater's target temperature."""
+        if not self.available:
+            return None
         return float(self._convector_heater_details.TSet) / 10
 
     @property
@@ -234,7 +243,7 @@ class IoTEldomConvectorHeater:
     def _base_operation(self) -> int | None:
         """Mirror the app's Math.floor(Operation / 16) for valid byte values."""
         value = self.operation_code
-        if not value.isascii() or not value.isdecimal():
+        if value is None or not value.isascii() or not value.isdecimal():
             return None
         operation = int(value)
         return operation // 16 if 0 <= operation <= 255 else None
@@ -246,8 +255,10 @@ class IoTEldomConvectorHeater:
         return IOT_ELDOM_BASE_MODES[mode][1] if mode in IOT_ELDOM_BASE_MODES else None
 
     @property
-    def operation_code(self) -> str:
+    def operation_code(self) -> str | None:
         """Keep unrecognised manufacturer modes available for diagnostics."""
+        if not self.available:
+            return None
         return str(self._convector_heater_details.Operation)
 
     async def turn_on(self) -> None:
@@ -271,7 +282,8 @@ class IoTEldomConvectorHeater:
             operation_mode
         ]
 
-        self._convector_heater_details.Operation = operation_mode_id
+        if self.available:
+            self._convector_heater_details.Operation = operation_mode_id
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_state(
             self._convector_heater_device, int(operation_mode_id)
@@ -279,7 +291,8 @@ class IoTEldomConvectorHeater:
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the heater."""
-        self._convector_heater_details.TSet = str(int(temperature) * 10)
+        if self.available:
+            self._convector_heater_details.TSet = str(int(temperature) * 10)
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_temperature(
             self._convector_heater_device, int(temperature)
