@@ -245,6 +245,11 @@ class IoTEldomConvectorHeaterEntity(ClimateEntity, CoordinatorEntity):
         return self._convector_heater.min_temperature
 
     @property
+    def target_temperature_step(self) -> float:
+        """Return the step in which the target temperature can be set."""
+        return self._convector_heater.temperature_step
+
+    @property
     def current_temperature(self) -> float | None:
         """Return the current temperature."""
         return self._convector_heater.current_temperature

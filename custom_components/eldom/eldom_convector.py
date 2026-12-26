@@ -12,6 +12,8 @@ from ioteldom.models import (
 
 from homeassistant.components.climate import HVACMode
 
+from .iot_convector_client import TEMPERATURE_STEP, round_to_step
+
 ELDOM_OPERATION_MODES = {0: HVACMode.OFF, 1: HVACMode.HEAT}
 IOT_ELDOM_OPERATION_MODES = {"0": HVACMode.OFF, "16": HVACMode.HEAT}
 
@@ -204,6 +206,11 @@ class IoTEldomConvectorHeater:
         return MIN_TEMP
 
     @property
+    def temperature_step(self) -> float:
+        """Retrieve the step in which the target temperature can be set."""
+        return TEMPERATURE_STEP
+
+    @property
     def current_temperature(self) -> float | None:
         """Retrieve the heater's current temperature."""
         if not self.available:
@@ -266,9 +273,11 @@ class IoTEldomConvectorHeater:
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the heater."""
-        if self.available:
-            self._convector_heater_details.TSet = str(int(temperature) * 10)
+        temperature = round_to_step(temperature)
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_temperature(
-            self._convector_heater_device, int(temperature)
+            self._convector_heater_device, temperature
         )
+
+        if self.available:
+            self._convector_heater_details.TSet = str(int(temperature * 10))

@@ -19,6 +19,7 @@ from .const import (
 )
 from .eldom_boiler import FlatEldomBoiler, NaturelaEldomBoiler, SmartEldomBoiler, FlatIoTEldomBoiler
 from .eldom_convector import EldomConvectorHeater, IoTEldomConvectorHeater
+from .iot_convector_client import HalfDegreeConvectorHeaterClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,6 +53,9 @@ class EldomClientWrapper:
 
         self.eldom_client = EldomClient(session)
         self.iot_eldom_client = IoTEldomClient(session, username, password)
+        self.iot_eldom_client.convector_heater = HalfDegreeConvectorHeaterClient(
+            session, self.iot_eldom_client.token_provider
+        )
 
     async def login(self):
         """Try to login with the clients."""
