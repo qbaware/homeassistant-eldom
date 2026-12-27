@@ -1,6 +1,5 @@
 [![Discord](https://img.shields.io/discord/1312381782942810192?logo=discord&labelColor=white&label=Discord)](https://discord.gg/4sRmgb9Vph)
-[![hassfest](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hassfest-validation.yaml/badge.svg?branch=main)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hassfest-validation.yaml)
-[![HACS-action](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hacs-action-validation.yaml/badge.svg)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hacs-action-validation.yaml)
+[![Validate](https://github.com/qbaware/homeassistant-eldom/actions/workflows/validate.yaml/badge.svg?branch=main)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/validate.yaml)
 
 ---
 
@@ -189,3 +188,12 @@ If you find the default card boring, you can try out this custom one.
 ## Community
 
 For additional questions, you can head over to our [Discord channel](https://discord.gg/4sRmgb9Vph).
+
+## Development
+
+The tests run a real Home Assistant instance with the real `pyeldom`. Only the replies of the Eldom servers are fake. They need Python 3.14:
+
+```shell
+pip install -r requirements_test.txt "$(jq -r '.requirements[]' custom_components/eldom/manifest.json)"
+pytest
+```

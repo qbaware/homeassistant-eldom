@@ -1,0 +1,5 @@
+# Installs the matching Home Assistant version too. The `bluetooth` extra pins the
+# versions that its fixtures need, even though this integration doesn't use Bluetooth.
+pytest-homeassistant[bluetooth]==2026.12.3
+# Imported by pyeldom, which doesn't declare it as a dependency.
+pycryptodome==3.23.0
