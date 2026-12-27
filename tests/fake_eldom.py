@@ -71,6 +71,18 @@ class FakeEldom:
                 TBottom=30,
                 EnergyDate="2026-01-01T00:00:00Z",
             ),
+            "eboiler": status(
+                models.ElectricBoilerDetails,
+                DeviceID="electric-boiler",
+                Type=3,
+                State=1,
+                ElSetTemp=65,
+                TBottom=61,
+                TTop=63,
+                SmartControl=1,
+                EnergyD=5.0,
+                EnergyDate="2026-01-01T00:00:00Z",
+            ),
             "panelconvector": status(
                 models.ConvectorHeaterDetails,
                 DeviceID="convector",
@@ -146,9 +158,14 @@ class FakeEldom:
                 if command == "setState":
                     device["State"] = payload["state"]
                 elif command == "setTemperature":
-                    device["SetTemp"] = payload["temperature"]
+                    field = "ElSetTemp" if kind == "eboiler" else "SetTemp"
+                    device[field] = payload["temperature"]
+                elif command == "setHeater":
+                    device["Heater"] = payload["heater"]
                 elif command == "save":
                     device["ElSetTemp"] = payload["elSetTemp"]
+                    if "smartControl" in payload:
+                        device["SmartControl"] = payload["smartControl"]
             case _:
                 raise AssertionError(f"Unexpected request: {method} {url}")
         return self._reply(method, url, body, url.path)
