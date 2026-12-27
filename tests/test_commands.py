@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 from .conftest import entity_id, setup, state
 from .fake_eldom import FakeEldom
@@ -123,18 +124,52 @@ async def test_eldom_powerful_mode(
     assert server.commands == [("flatboiler/setHeater", payload)]
 
 
+@pytest.mark.parametrize(
+    ("temperature", "sent", "shown"),
+    [(24, "24", 24), (20.5, "20.5", 20.5), (20.3, "20.5", 20.5)],
+)
 async def test_iot_temperature(
-    hass: HomeAssistant, server: FakeEldom, iot_entry: MockConfigEntry
+    hass: HomeAssistant,
+    server: FakeEldom,
+    iot_entry: MockConfigEntry,
+    temperature: float,
+    sent: str,
+    shown: float,
 ) -> None:
-    """The target temperature of IoT convector heaters can be set."""
+    """The temperature of IoT convector heaters can be set in steps of 0.5 degrees."""
     await setup(hass, iot_entry)
-    data = {"temperature": 24}
+    data = {"temperature": temperature}
     await call(hass, "climate.set_temperature", "iot-convector", data)
 
     [(device_id, payload)] = server.commands
     assert device_id == "iot-convector"
-    assert (payload["Req"], payload["TSet"]) == ("SetParams", "24")
-    assert state(hass, "climate", "iot-convector").attributes["temperature"] == 24
+    assert (payload["Req"], payload["TSet"]) == ("SetParams", sent)
+    attributes = state(hass, "climate", "iot-convector").attributes
+    assert attributes["temperature"] == shown
+    assert attributes["target_temp_step"] == 0.5
+
+
+async def test_iot_temperature_keeps_child_lock(
+    hass: HomeAssistant, server: FakeEldom, iot_entry: MockConfigEntry
+) -> None:
+    """Setting the temperature keeps the child lock, even if it was just turned on."""
+    await setup(hass, iot_entry)
+    server.iot_devices["iot-convector"]["Lock"] = "1"
+    data = {"temperature": 24}
+    await call(hass, "climate.set_temperature", "iot-convector", data)
+    assert server.iot_devices["iot-convector"]["Lock"] == "1"
+
+
+async def test_iot_temperature_refused(
+    hass: HomeAssistant, server: FakeEldom, iot_entry: MockConfigEntry
+) -> None:
+    """If the heater refuses a temperature, there's an error and the old one is shown."""
+    await setup(hass, iot_entry)
+    server.refuse_commands = True
+    data = {"temperature": 24}
+    with pytest.raises(HomeAssistantError, match="REFUSED"):
+        await call(hass, "climate.set_temperature", "iot-convector", data)
+    assert state(hass, "climate", "iot-convector").attributes["temperature"] == 21
 
 
 @pytest.mark.parametrize(

@@ -36,6 +36,8 @@ class FakeEldom:
         self.commands: list[tuple[str, dict[str, Any]]] = []
         # Paths and IoT device IDs that fail, with an HTTP status or an exception.
         self.failures: dict[str, HTTPStatus | Exception] = {}
+        # Whether the IoT devices refuse all commands.
+        self.refuse_commands = False
 
         self.devices = {
             "flatboiler": status(
@@ -86,6 +88,7 @@ class FakeEldom:
                 "Operation": "16",
                 "TotPower1": "73480",
                 "TotPower2": "36161",
+                "Lock": "0",
             },
             "iot-boiler": {
                 "Status": "0",
@@ -188,11 +191,15 @@ class FakeEldom:
             return {"ID": device_id, "Res": name} | device
 
         self.commands.append((device_id, request))
+        if self.refuse_commands:
+            return {"Res": name, "Code": "5", "Type": "ERROR", "Reason": "REFUSED"}
+
         if device_id == "iot-boiler":
             modes = ("Off", "Powerfull", "Smart", "Eco", "ExtraSave")
             device["BoilerMode"] = str(modes.index(name) * 2)
         elif name == "SetParams":
             device["TSet"] = str(int(float(request["TSet"]) * 10))
+            device["Lock"] = request["Lock"]
         else:
             device["Operation"] = {"Off": "0", "On": "16"}[name]
         return {"Res": name, "Code": "0", "Type": "OK", "Reason": "SUCCESS"}

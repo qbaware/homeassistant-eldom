@@ -5,6 +5,7 @@ import logging
 from eldom.client import Client as EldomClient
 from eldom.models import ConvectorHeaterDetails as EldomConvectorHeaterDetails
 from ioteldom.client import Client as IoTEldomClient
+from ioteldom.convector_heater import TEMPERATURE_STEP
 from ioteldom.models import (
     ConvectorHeaterDetails as IoTEldomConvectorHeaterDetails,
     Device as IoTEldomConvectorHeaterDevice,
@@ -204,6 +205,11 @@ class IoTEldomConvectorHeater:
         return MIN_TEMP
 
     @property
+    def temperature_step(self) -> float:
+        """Retrieve the step in which the target temperature can be set."""
+        return TEMPERATURE_STEP
+
+    @property
     def current_temperature(self) -> float | None:
         """Retrieve the heater's current temperature."""
         if not self.available:
@@ -266,9 +272,11 @@ class IoTEldomConvectorHeater:
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the heater."""
-        if self.available:
-            self._convector_heater_details.TSet = str(int(temperature) * 10)
+        temperature = round(temperature / TEMPERATURE_STEP) * TEMPERATURE_STEP
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_temperature(
-            self._convector_heater_device, int(temperature)
+            self._convector_heater_device, temperature
         )
+
+        if self.available:
+            self._convector_heater_details.TSet = str(int(temperature * 10))
