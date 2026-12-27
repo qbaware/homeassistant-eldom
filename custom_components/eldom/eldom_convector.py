@@ -5,14 +5,13 @@ import logging
 from eldom.client import Client as EldomClient
 from eldom.models import ConvectorHeaterDetails as EldomConvectorHeaterDetails
 from ioteldom.client import Client as IoTEldomClient
+from ioteldom.convector_heater import TEMPERATURE_STEP
 from ioteldom.models import (
     ConvectorHeaterDetails as IoTEldomConvectorHeaterDetails,
     Device as IoTEldomConvectorHeaterDevice,
 )
 
 from homeassistant.components.climate import HVACMode
-
-from .iot_convector_client import TEMPERATURE_STEP, round_to_step
 
 ELDOM_OPERATION_MODES = {0: HVACMode.OFF, 1: HVACMode.HEAT}
 IOT_ELDOM_OPERATION_MODES = {"0": HVACMode.OFF, "16": HVACMode.HEAT}
@@ -273,7 +272,7 @@ class IoTEldomConvectorHeater:
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the heater."""
-        temperature = round_to_step(temperature)
+        temperature = round(temperature / TEMPERATURE_STEP) * TEMPERATURE_STEP
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_temperature(
             self._convector_heater_device, temperature

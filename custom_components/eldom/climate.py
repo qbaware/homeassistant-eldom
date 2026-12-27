@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from ioteldom.convector_heater import CommandRejectedError
 
 from .const import (
     DEVICE_TYPE_CONVECTOR_HEATER_ELDOM,
@@ -294,7 +295,10 @@ class IoTEldomConvectorHeaterEntity(ClimateEntity, CoordinatorEntity):
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set new target temperature."""
         temperature = kwargs.get("temperature")
-        await self._convector_heater.set_temperature(temperature)
+        try:
+            await self._convector_heater.set_temperature(temperature)
+        except CommandRejectedError as err:
+            raise HomeAssistantError(str(err)) from err
         self.schedule_update_ha_state()
         await self.coordinator.async_request_refresh()
 
