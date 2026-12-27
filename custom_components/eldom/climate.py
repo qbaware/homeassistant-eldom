@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from ioteldom.convector_heater import CommandRejectedError
 
 from .const import (
     DEVICE_TYPE_CONVECTOR_HEATER_ELDOM,
@@ -200,6 +201,11 @@ class IoTEldomConvectorHeaterEntity(ClimateEntity, CoordinatorEntity):
         self._convector_heater = convector_heater
 
     @property
+    def available(self) -> bool:
+        """Return False if the heater is offline."""
+        return super().available and self._convector_heater.available
+
+    @property
     def device_info(self) -> DeviceInfo:
         """Return device information about this convector heater."""
         return DeviceInfo(
@@ -238,6 +244,11 @@ class IoTEldomConvectorHeaterEntity(ClimateEntity, CoordinatorEntity):
     def min_temp(self) -> float:
         """Return the minimum temperature."""
         return self._convector_heater.min_temperature
+
+    @property
+    def target_temperature_step(self) -> float:
+        """Return the step in which the target temperature can be set."""
+        return self._convector_heater.temperature_step
 
     @property
     def current_temperature(self) -> float | None:
@@ -284,7 +295,10 @@ class IoTEldomConvectorHeaterEntity(ClimateEntity, CoordinatorEntity):
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set new target temperature."""
         temperature = kwargs.get("temperature")
-        await self._convector_heater.set_temperature(temperature)
+        try:
+            await self._convector_heater.set_temperature(temperature)
+        except CommandRejectedError as err:
+            raise HomeAssistantError(str(err)) from err
         self.schedule_update_ha_state()
         await self.coordinator.async_request_refresh()
 

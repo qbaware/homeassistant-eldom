@@ -1,0 +1,67 @@
+name: Validate
+
+# There's no schedule on purpose. GitHub disables workflows that have one when a
+# repository is inactive for 60 days, which would also stop them from running on PRs.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: |
+          jq -r '.requirements[]' custom_components/eldom/manifest.json > requirements_manifest.txt
+          uv pip install --system -r requirements_test.txt -r requirements_manifest.txt
+
+      - name: Run tests
+        run: pytest
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate with hassfest
+        uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      # HACS downloads hacs.json from GitHub. If that fails, it doesn't retry and reports
+      # an invalid file, so a failure only counts if it happens twice.
+      - name: Validate with HACS
+        id: first-attempt
+        continue-on-error: true
+        uses: hacs/action@main
+        with:
+          category: integration
+
+      - name: Wait before retrying
+        if: steps.first-attempt.outcome == 'failure'
+        run: sleep 30
+
+      - name: Validate with HACS again
+        if: steps.first-attempt.outcome == 'failure'
+        uses: hacs/action@main
+        with:
+          category: integration

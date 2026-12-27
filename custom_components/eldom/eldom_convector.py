@@ -5,6 +5,7 @@ import logging
 from eldom.client import Client as EldomClient
 from eldom.models import ConvectorHeaterDetails as EldomConvectorHeaterDetails
 from ioteldom.client import Client as IoTEldomClient
+from ioteldom.convector_heater import TEMPERATURE_STEP
 from ioteldom.models import (
     ConvectorHeaterDetails as IoTEldomConvectorHeaterDetails,
     Device as IoTEldomConvectorHeaterDevice,
@@ -155,13 +156,18 @@ class IoTEldomConvectorHeater:
     def __init__(
         self,
         device: IoTEldomConvectorHeaterDevice,
-        convector_heater_details: IoTEldomConvectorHeaterDetails,
+        convector_heater_details: IoTEldomConvectorHeaterDetails | None,
         iot_eldom_client: IoTEldomClient,
     ) -> None:
         """Initialize the heater."""
         self._convector_heater_device = device
         self._convector_heater_details = convector_heater_details
         self._iot_eldom_client = iot_eldom_client
+
+    @property
+    def available(self) -> bool:
+        """Return False if the heater did not respond to the last status request."""
+        return self._convector_heater_details is not None
 
     @property
     def id(self) -> int:
@@ -199,18 +205,43 @@ class IoTEldomConvectorHeater:
         return MIN_TEMP
 
     @property
-    def current_temperature(self) -> float:
+    def temperature_step(self) -> float:
+        """Retrieve the step in which the target temperature can be set."""
+        return TEMPERATURE_STEP
+
+    @property
+    def current_temperature(self) -> float | None:
         """Retrieve the heater's current temperature."""
+        if not self.available:
+            return None
         return float(self._convector_heater_details.T) / 10
 
     @property
-    def target_temperature(self) -> float:
+    def target_temperature(self) -> float | None:
         """Retrieve the heater's target temperature."""
+        if not self.available:
+            return None
         return float(self._convector_heater_details.TSet) / 10
 
     @property
-    def current_operation(self) -> HVACMode:
+    def day_energy_consumption(self) -> int | None:
+        """Retrieve the heater's total day tariff energy consumption in Wh."""
+        if not self.available:
+            return None
+        return int(self._convector_heater_details.TotPower1)
+
+    @property
+    def night_energy_consumption(self) -> int | None:
+        """Retrieve the heater's total night tariff energy consumption in Wh."""
+        if not self.available:
+            return None
+        return int(self._convector_heater_details.TotPower2)
+
+    @property
+    def current_operation(self) -> HVACMode | None:
         """Return current operation, i.e., Off or On."""
+        if not self.available:
+            return None
         return IOT_ELDOM_OPERATION_MODES.get(
             self._convector_heater_details.Operation, "Unknown"
         )
@@ -232,7 +263,8 @@ class IoTEldomConvectorHeater:
             operation_mode
         ]
 
-        self._convector_heater_details.Operation = operation_mode_id
+        if self.available:
+            self._convector_heater_details.Operation = operation_mode_id
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_state(
             self._convector_heater_device, int(operation_mode_id)
@@ -240,8 +272,11 @@ class IoTEldomConvectorHeater:
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the heater."""
-        self._convector_heater_details.TSet = str(int(temperature) * 10)
+        temperature = round(temperature / TEMPERATURE_STEP) * TEMPERATURE_STEP
 
         await self._iot_eldom_client.convector_heater.set_convector_heater_temperature(
-            self._convector_heater_device, int(temperature)
+            self._convector_heater_device, temperature
         )
+
+        if self.available:
+            self._convector_heater_details.TSet = str(int(temperature * 10))

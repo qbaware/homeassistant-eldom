@@ -1,6 +1,5 @@
 [![Discord](https://img.shields.io/discord/1312381782942810192?logo=discord&labelColor=white&label=Discord)](https://discord.gg/4sRmgb9Vph)
-[![hassfest](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hassfest-validation.yaml/badge.svg?branch=main)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hassfest-validation.yaml)
-[![HACS-action](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hacs-action-validation.yaml/badge.svg)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/hacs-action-validation.yaml)
+[![Validate](https://github.com/qbaware/homeassistant-eldom/actions/workflows/validate.yaml/badge.svg?branch=main)](https://github.com/qbaware/homeassistant-eldom/actions/workflows/validate.yaml)
 
 ---
 
@@ -117,6 +116,9 @@ Devices managed via the `Eldom` app (or the `iot.myeldom.com` website) — see t
   - `Off`
 - Set target temperature
 - Display current temperature
+- Display sensors
+  - Day energy consumption
+  - Night energy consumption
 
 ### 7. Electric boilers (My Eldom device type 3)
 
@@ -202,3 +204,14 @@ If you find the default card boring, you can try out this custom one.
 ## Community
 
 For additional questions, you can head over to our [Discord channel](https://discord.gg/4sRmgb9Vph).
+
+## Development
+
+Please read the [contribution guidelines](CONTRIBUTING.md) first. Most importantly, code that talks to the Eldom APIs belongs in [`pyeldom`](https://github.com/qbaware/pyeldom), not in this repo.
+
+The tests run a real Home Assistant instance with the real `pyeldom`. Only the replies of the Eldom servers are fake. They need Python 3.14:
+
+```shell
+pip install -r requirements_test.txt "$(jq -r '.requirements[]' custom_components/eldom/manifest.json)"
+pytest
+```
