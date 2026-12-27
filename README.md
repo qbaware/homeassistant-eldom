@@ -191,6 +191,8 @@ For additional questions, you can head over to our [Discord channel](https://dis
 
 ## Development
 
+Please read the [contribution guidelines](CONTRIBUTING.md) first. Most importantly, code that talks to the Eldom APIs belongs in [`pyeldom`](https://github.com/qbaware/pyeldom), not in this repo.
+
 The tests run a real Home Assistant instance with the real `pyeldom`. Only the replies of the Eldom servers are fake. They need Python 3.14:
 
 ```shell
