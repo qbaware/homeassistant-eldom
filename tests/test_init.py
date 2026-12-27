@@ -21,6 +21,7 @@ async def test_eldom_devices(hass: HomeAssistant, eldom_entry: MockConfigEntry) 
         ("flat-boiler", "eco", 45, 60),
         ("smart-boiler", "electric", 45, 55),
         ("naturela-boiler", "electric", 40, 50),
+        ("electric-boiler", "eco", 61, 65),
     ):
         boiler = state(hass, "water_heater", unique_id)
         assert boiler.state == mode
@@ -35,6 +36,11 @@ async def test_eldom_devices(hass: HomeAssistant, eldom_entry: MockConfigEntry) 
 
     energy = state(hass, "sensor", "flat-boiler-day-energy-consumption-sensor")
     assert energy.state == "12"
+
+    energy = state(hass, "sensor", "electric-boiler-day-energy-consumption-sensor")
+    assert energy.state == "5"
+    select = state(hass, "select", "electric-boiler-smart-control-mode-select")
+    assert select.state == "normal"
 
 
 async def test_iot_devices(hass: HomeAssistant, iot_entry: MockConfigEntry) -> None:

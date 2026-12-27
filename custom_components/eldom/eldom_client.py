@@ -18,7 +18,6 @@ from .const import (
     ELDOM_API,
     IOT_ELDOM_API,
 )
-from .eboiler_api import EBoilerClient
 from .eldom_boiler import (
     EEldomBoiler,
     FlatEldomBoiler,
@@ -59,7 +58,6 @@ class EldomClientWrapper:
         self.api = api
 
         self.eldom_client = EldomClient(session)
-        self.eboiler_client = EBoilerClient(session)
         self.iot_eldom_client = IoTEldomClient(session, username, password)
 
     async def login(self):
@@ -157,8 +155,10 @@ class EldomClientWrapper:
             device.id: EEldomBoiler(
                 device.id,
                 device.name,
-                await self.eboiler_client.get_eboiler_status(device.id),
-                self.eboiler_client,
+                await self.eldom_client.electric_boiler.get_electric_boiler_status(
+                    device.id
+                ),
+                self.eldom_client,
             )
             for device in devices
             if device.deviceType == DEVICE_TYPE_E_BOILER_ELDOM

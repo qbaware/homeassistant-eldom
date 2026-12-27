@@ -5,7 +5,12 @@ import asyncio
 import logging
 
 from eldom.client import Client as EldomClient
-from eldom.models import FlatBoilerDetails, NaturelaBoilerDetails, SmartBoilerDetails
+from eldom.models import (
+    ElectricBoilerDetails,
+    FlatBoilerDetails,
+    NaturelaBoilerDetails,
+    SmartBoilerDetails,
+)
 from ioteldom.client import Client as IoTEldomClient
 from ioteldom.models import (
     Device as IoTEldomDevice,
@@ -20,7 +25,6 @@ from homeassistant.components.water_heater import (
 )
 from homeassistant.const import STATE_OFF
 
-from .eboiler_api import EBoilerClient, EBoilerDetails
 
 MAX_TEMP = 75
 MIN_TEMP = 35
@@ -720,20 +724,20 @@ class NaturelaEldomBoiler(EldomBoiler):
 
 
 class EEldomBoiler(EldomBoiler):
-    """An Eldom electric boiler (device type 3, `/api/eboiler`) representation object."""
+    """An Eldom electric boiler (device type 3) representation object."""
 
     def __init__(
         self,
         id: int,
         device_name: str | None,
-        e_boiler_details: EBoilerDetails,
-        eboiler_client: EBoilerClient,
+        e_boiler_details: ElectricBoilerDetails,
+        eldom_client: EldomClient,
     ) -> None:
         """Initialize the electric boiler."""
         self._id = id
         self._device_name = device_name
         self._e_boiler_details = e_boiler_details
-        self._eboiler_client = eboiler_client
+        self._eldom_client = eldom_client
 
     @property
     def id(self) -> int:
@@ -852,12 +856,14 @@ class EEldomBoiler(EldomBoiler):
 
         state = {v: k for k, v in E_BOILER_OPERATION_MODES.items()}[operation_mode]
         self._e_boiler_details.State = state
-        await self._eboiler_client.set_eboiler_state(self.device_id, state)
+        await self._eldom_client.electric_boiler.set_electric_boiler_state(
+            self.device_id, state
+        )
 
     async def set_temperature(self, temperature: float) -> None:
         """Set the temperature of the boiler."""
         self._e_boiler_details.ElSetTemp = temperature
-        await self._eboiler_client.set_eboiler_temperature(
+        await self._eldom_client.electric_boiler.set_electric_boiler_temperature(
             self.device_id, temperature
         )
 
@@ -868,7 +874,7 @@ class EEldomBoiler(EldomBoiler):
             return
 
         self._e_boiler_details.Heater = True
-        await self._eboiler_client.set_eboiler_heater_on(self.device_id)
+        await self._eldom_client.electric_boiler.set_electric_boiler_powerful_mode_on(self.device_id)
 
     async def disable_powerful_mode(self) -> None:
         """Stop Boost by cycling off and restoring the previous mode."""
@@ -881,7 +887,7 @@ class EEldomBoiler(EldomBoiler):
         """Set the "Smart control" mode: eco, normal or power."""
         value = {v: k for k, v in E_BOILER_SMART_CONTROL_MODES.items()}[mode]
         self._e_boiler_details.SmartControl = value
-        await self._eboiler_client.set_eboiler_smart_control(self._id, value)
+        await self._eldom_client.electric_boiler.set_electric_boiler_smart_control(self._id, value)
 
     async def reset_energy_usage(self) -> None:
         """Energy reset is not supported for electric boilers yet."""

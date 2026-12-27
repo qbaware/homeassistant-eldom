@@ -48,6 +48,13 @@ async def call(
         ),
         ("naturela-boiler", SET_TEMPERATURE, 65, "boiler/save", "elSetTemp"),
         (
+            "electric-boiler",
+            SET_TEMPERATURE,
+            70,
+            "eboiler/setTemperature",
+            "temperature",
+        ),
+        (
             "convector",
             "climate.set_temperature",
             24,
@@ -91,6 +98,15 @@ async def test_eldom_temperature(
         ),
         ("smart-boiler", "water_heater.turn_off", {}, "smartboiler", 0, "off"),
         ("naturela-boiler", SET_MODE, {"operation_mode": "eco"}, "boiler", 2, "eco"),
+        (
+            "electric-boiler",
+            SET_MODE,
+            {"operation_mode": "timers"},
+            "eboiler",
+            2,
+            "timers",
+        ),
+        ("electric-boiler", "water_heater.turn_off", {}, "eboiler", 128, "off"),
         ("convector", "climate.turn_off", {}, "panelconvector", 0, "off"),
     ],
 )
@@ -114,14 +130,37 @@ async def test_eldom_mode(
     assert state(hass, service.split(".")[0], unique_id).state == shown
 
 
+@pytest.mark.parametrize(
+    ("unique_id", "command"),
+    [("flat-boiler", "flatboiler"), ("electric-boiler", "eboiler")],
+)
 async def test_eldom_powerful_mode(
-    hass: HomeAssistant, server: FakeEldom, eldom_entry: MockConfigEntry
+    hass: HomeAssistant,
+    server: FakeEldom,
+    eldom_entry: MockConfigEntry,
+    unique_id: str,
+    command: str,
 ) -> None:
     """The powerful mode can be turned on."""
     await setup(hass, eldom_entry)
-    await call(hass, "switch.turn_on", "flat-boiler-powerful-switch", {})
-    payload = {"deviceId": "flat-boiler", "heater": True}
-    assert server.commands == [("flatboiler/setHeater", payload)]
+    await call(hass, "switch.turn_on", f"{unique_id}-powerful-switch", {})
+    payload = {"deviceId": unique_id, "heater": True}
+    assert server.commands == [(f"{command}/setHeater", payload)]
+
+
+async def test_electric_boiler_smart_control(
+    hass: HomeAssistant, server: FakeEldom, eldom_entry: MockConfigEntry
+) -> None:
+    """The "Smart control" mode of electric boilers can be changed."""
+    await setup(hass, eldom_entry)
+    unique_id = "electric-boiler-smart-control-mode-select"
+    await call(hass, "select.select_option", unique_id, {"option": "power"})
+
+    [(name, payload)] = server.commands
+    assert name == "eboiler/save"
+    assert (payload["deviceId"], payload["smartControl"]) == ("electric-boiler", 2)
+    assert (payload["state"], payload["elSetTemp"]) == (1, 65)
+    assert state(hass, "select", unique_id).state == "power"
 
 
 @pytest.mark.parametrize(
