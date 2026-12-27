@@ -1,0 +1,53 @@
+name: Validate
+
+# There's no schedule on purpose. GitHub disables workflows that have one when a
+# repository is inactive for 60 days, which would also stop them from running on PRs.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: |
+          jq -r '.requirements[]' custom_components/eldom/manifest.json > requirements_manifest.txt
+          uv pip install --system -r requirements_test.txt -r requirements_manifest.txt
+
+      - name: Run tests
+        run: pytest
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate with hassfest
+        uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate with HACS
+        uses: hacs/action@main
+        with:
+          category: integration
