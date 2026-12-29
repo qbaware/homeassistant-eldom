@@ -83,7 +83,10 @@ async def test_failed_connection(
     assert any_entry.state is expected
 
 
-@pytest.mark.parametrize("failure", [HTTPStatus.NOT_ACCEPTABLE, TimeoutError()])
+@pytest.mark.parametrize(
+    "failure",
+    [HTTPStatus.NOT_ACCEPTABLE, HTTPStatus.GATEWAY_TIMEOUT, TimeoutError()],
+)
 async def test_offline_iot_device(
     hass: HomeAssistant,
     server: FakeEldom,
@@ -96,6 +99,17 @@ async def test_offline_iot_device(
     assert iot_entry.state is ConfigEntryState.LOADED
     assert state(hass, "climate", "iot-convector").state == "unavailable"
     assert state(hass, "water_heater", "iot-boiler").state == "eco"
+
+
+async def test_mixed_up_iot_status(
+    hass: HomeAssistant, server: FakeEldom, iot_entry: MockConfigEntry
+) -> None:
+    """A boiler that gets the reply of another request doesn't affect other devices."""
+    server.mixed_up = {("iot-boiler", "GetStatus")}
+    await setup(hass, iot_entry)
+    assert iot_entry.state is ConfigEntryState.LOADED
+    assert state(hass, "water_heater", "iot-boiler").state == "unavailable"
+    assert state(hass, "climate", "iot-convector").state == "heat"
 
 
 async def test_iot_server_error(

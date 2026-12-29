@@ -4,11 +4,14 @@ Each test calls a Home Assistant service, checks the request that reaches the El
 server, and then checks that the entity shows the new state.
 """
 
+from http import HTTPStatus
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.eldom.coordinator import EldomCoordinator
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
@@ -210,3 +213,69 @@ async def test_iot_mode(
     [(device_id, payload)] = server.commands
     assert (device_id, payload["Req"]) == (unique_id, sent)
     assert state(hass, service.split(".")[0], unique_id).state == shown
+
+
+BOILER_COMMANDS = pytest.mark.parametrize(
+    ("service", "data", "sent", "shown"),
+    [
+        ("water_heater.turn_on", {}, "Eco", "eco"),
+        ("water_heater.turn_off", {}, "Off", "off"),
+        (SET_MODE, {"operation_mode": "performance"}, "Powerfull", "performance"),
+    ],
+)
+
+
+@BOILER_COMMANDS
+async def test_iot_boiler_refused(
+    hass: HomeAssistant,
+    server: FakeEldom,
+    iot_entry: MockConfigEntry,
+    service: str,
+    data: dict[str, Any],
+    sent: str,
+    shown: str,
+) -> None:
+    """If the boiler refuses a mode, the error says why and the old mode is shown."""
+    server.iot_devices["iot-boiler"]["BoilerMode"] = "8"
+    await setup(hass, iot_entry)
+    server.refuse_commands = True
+    # Without the refresh, which would hide a mode that was shown too early.
+    with (
+        patch.object(EldomCoordinator, "async_request_refresh"),
+        pytest.raises(HomeAssistantError, match="REFUSED"),
+    ):
+        await call(hass, service, "iot-boiler", data)
+    await hass.async_block_till_done()
+    assert state(hass, "water_heater", "iot-boiler").state == "electric"
+
+
+@BOILER_COMMANDS
+async def test_iot_boiler_mixed_up_reply(
+    hass: HomeAssistant,
+    server: FakeEldom,
+    iot_entry: MockConfigEntry,
+    service: str,
+    data: dict[str, Any],
+    sent: str,
+    shown: str,
+) -> None:
+    """If a reply is mixed up, there's an error, but the boiler's real mode is shown."""
+    server.iot_devices["iot-boiler"]["BoilerMode"] = "8"
+    await setup(hass, iot_entry)
+    server.mixed_up = {("iot-boiler", sent)}
+    with pytest.raises(HomeAssistantError, match=f"Expected a reply to {sent}"):
+        await call(hass, service, "iot-boiler", data)
+    await hass.async_block_till_done()
+    assert state(hass, "water_heater", "iot-boiler").state == shown
+
+
+async def test_iot_boiler_offline_during_command(
+    hass: HomeAssistant, server: FakeEldom, iot_entry: MockConfigEntry
+) -> None:
+    """If the boiler doesn't answer a command, there's an error and it's unavailable."""
+    await setup(hass, iot_entry)
+    server.failures = {"iot-boiler": HTTPStatus.GATEWAY_TIMEOUT}
+    with pytest.raises(HomeAssistantError, match="504"):
+        await call(hass, "water_heater.turn_off", "iot-boiler", {})
+    await hass.async_block_till_done()
+    assert state(hass, "water_heater", "iot-boiler").state == "unavailable"

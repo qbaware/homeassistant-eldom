@@ -1,5 +1,6 @@
 """Platform for Eldom water heater integration."""
 
+from collections.abc import Awaitable
 import logging
 from typing import Any
 
@@ -274,25 +275,31 @@ class IoTEldomWaterHeaterEntity(WaterHeaterEntity, CoordinatorEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the water heater on."""
-        await self._iot_eldom_boiler.turn_on()
-        self.schedule_update_ha_state()
-        await self.coordinator.async_request_refresh()
+        await self._send_command(self._iot_eldom_boiler.turn_on())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the water heater off."""
-        await self._iot_eldom_boiler.turn_off()
-        self.schedule_update_ha_state()
-        await self.coordinator.async_request_refresh()
+        await self._send_command(self._iot_eldom_boiler.turn_off())
 
     async def async_set_operation_mode(self, operation_mode: str) -> None:
         """Set new target operation mode."""
+        await self._send_command(
+            self._iot_eldom_boiler.set_operation_mode(operation_mode)
+        )
+
+    async def _send_command(self, command: Awaitable[None]) -> None:
+        """Wait for a command, and show the user why it failed if it did."""
         try:
-            await self._iot_eldom_boiler.set_operation_mode(operation_mode)
+            await command
+        except Exception as err:
+            reason = str(err) or type(err).__name__
+            raise HomeAssistantError(
+                f"Error while setting operation mode: {reason}"
+            ) from err
+        finally:
+            # Refresh after errors too, as the boiler may still have done the command.
             self.schedule_update_ha_state()
             await self.coordinator.async_request_refresh()
-        except Exception as e:
-            _LOGGER.error("Error while setting operation mode: %s", e)
-            raise HomeAssistantError("Error while setting operation mode") from e
 
     @callback
     def _handle_coordinator_update(self) -> None:
