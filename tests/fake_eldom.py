@@ -38,6 +38,8 @@ class FakeEldom:
         self.failures: dict[str, HTTPStatus | Exception] = {}
         # Whether the IoT devices refuse all commands.
         self.refuse_commands = False
+        # IoT requests that get the reply of another one, as (device ID, request name).
+        self.mixed_up: set[tuple[str, str]] = set()
 
         self.devices = {
             "flatboiler": status(
@@ -179,6 +181,8 @@ class FakeEldom:
                 encrypted = "Msg" in payload
                 fields_ = decrypt(payload["Msg"]) if encrypted else payload
                 reply = self._relay_to_iot_device(fields_)
+                if (fields_["ID"], fields_["Req"]) in self.mixed_up:
+                    reply = {"ID": fields_["ID"], "Res": "GetParams"}
                 body = {"CID": "1", "Msg": encrypt(reply)} if encrypted else reply
                 return self._reply(method, url, body, fields_["ID"])
         raise AssertionError(f"Unexpected request: {method} {url}")

@@ -6,6 +6,7 @@ import logging
 import aiohttp
 from eldom.client import Client as EldomClient
 from ioteldom.client import Client as IoTEldomClient
+from ioteldom.flat_boiler import UnexpectedReplyError
 
 from .const import (
     DEVICE_TYPE_CONVECTOR_HEATER_ELDOM,
@@ -26,12 +27,13 @@ _LOGGER = logging.getLogger(__name__)
 def _is_device_offline(err: Exception) -> bool:
     """Return True if a failed status request means that the device is offline.
 
-    The API relays the request to the device and answers with 406 Not Acceptable
-    if the device can't be reached. Other error responses, such as 401 or 403, are
-    not about the device, so they must not be mistaken for an offline one.
+    The API relays the request to the device and answers with 406 Not Acceptable or
+    504 Gateway Timeout if the device can't be reached. Other error responses, such
+    as 401 or 403, are not about the device, so they must not be mistaken for an
+    offline one.
     """
     if isinstance(err, aiohttp.ClientResponseError):
-        return err.status == HTTPStatus.NOT_ACCEPTABLE
+        return err.status in (HTTPStatus.NOT_ACCEPTABLE, HTTPStatus.GATEWAY_TIMEOUT)
     return isinstance(err, (aiohttp.ClientConnectionError, TimeoutError))
 
 
@@ -187,6 +189,15 @@ class EldomClientWrapper:
         """
         try:
             return await get_status(device)
+        except UnexpectedReplyError as err:
+            # Another client, such as the mobile app, sent a request at the same time.
+            _LOGGER.warning(
+                "Device %s (%s) has no valid status, marking it unavailable: %s",
+                device.uuid,
+                device.model,
+                err,
+            )
+            return None
         except (aiohttp.ClientError, TimeoutError) as err:
             if not _is_device_offline(err):
                 raise
